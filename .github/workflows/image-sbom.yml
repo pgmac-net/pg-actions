@@ -38,6 +38,15 @@ on:
         required: false
         type: string
         default: "self-hosted"
+      dt-api-url:
+        description: >-
+          Dependency-Track API base URL for the upload, e.g. the in-cluster API server. Default
+          https://<DT_HOST>. Public repos' runners (public-self-hosted) can't reach the ingress
+          behind DT_HOST, only the API server (pgmac-net/homelabia#629). DT_HOST still makes the
+          project link.
+        required: false
+        type: string
+        default: ""
       insecure-registry:
         description: "Skip TLS verification for the registry (trivy --insecure)"
         required: false
@@ -140,6 +149,7 @@ jobs:
         env:
           DT_HOST: ${{ secrets.DT_HOST }}
           DT_APIKEY: ${{ secrets.DT_APIKEY }}
+          DT_API_URL: ${{ inputs.dt-api-url }}
           IMAGE: ${{ inputs.image }}
           DIGEST: ${{ inputs.digest }}
           TAG: ${{ inputs.tag }}
@@ -156,7 +166,7 @@ jobs:
               -H "X-Api-Key: ${DT_APIKEY}" \
               -H "Content-Type: application/json" \
               -d @- \
-              "https://${DT_HOST}/api/v1/bom" > dtrack-upload.json
+              "${DT_API_URL:-https://${DT_HOST}}/api/v1/bom" > dtrack-upload.json
 
           # The upload response names the project; a lookup can miss while DT still processes the BOM.
           PROJECT_UUID=$(jq -r '.projectUuid // empty' dtrack-upload.json)

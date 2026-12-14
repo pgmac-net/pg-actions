@@ -30,8 +30,8 @@ on:
         required: false
         type: choice # Optional: use 'choice' for dropdown in UI
         options:
-          - self-hosted
-        default: "self-hosted"
+          - public-self-hosted
+        default: "public-self-hosted"
       sbom-retention-days:
         description: "Days to keep the sbom.json workflow artifact"
         required: false
@@ -59,6 +59,15 @@ on:
         required: false
         type: string
         default: ""
+      dt-api-url:
+        description: >-
+          Dependency-Track API base URL for the upload, e.g. the in-cluster API server. Default
+          https://<DT_HOST>. Public repos' runners (public-self-hosted) can't reach the ingress
+          behind DT_HOST, only the API server (pgmac-net/homelabia#629). DT_HOST still makes the
+          project link.
+        required: false
+        type: string
+        default: ""
     secrets:
       DT_HOST:
         required: true
@@ -71,8 +80,10 @@ permissions:
 jobs:
   DepTrack-sbom:
     # self-hosted by default: uploads the SBOM to the internal Dependency-Track
-    # at dtrack.int.pgmac.net, which is only reachable from the homelab.
-    runs-on: ${{ inputs.runs-on || 'self-hosted' }}
+    # at dtrack.int.pgmac.net, which is only reachable from the homelab. pg-actions' own
+    # push and pull_request runs have no inputs and are a public repo's: they use the public
+    # runners (pgmac-net/homelabia#629). Callers name their runner.
+    runs-on: ${{ inputs.runs-on || (github.repository == 'pgmac-net/pg-actions' && 'public-self-hosted') || 'self-hosted' }}
     outputs:
       # The project UUID is not secret, so it survives job-output masking.
       # The URL is rebuilt from DT_HOST in the job that uses it.
@@ -141,6 +152,8 @@ jobs:
         env:
           DT_HOST: ${{ secrets.DT_HOST }}
           DT_APIKEY: ${{ secrets.DT_APIKEY }}
+          # pg-actions' own runs are on the public runners, which reach only the API server.
+          DT_API_URL: ${{ inputs.dt-api-url || (github.repository == 'pgmac-net/pg-actions' && 'http://dependency-track-api-server.ci.svc.cluster.local:8080') || '' }}
           PROJECT_NAME: ${{ github.repository }}
           # One project per branch, not per commit: the version is the branch name and the
           # default branch is marked latest (pgmac-net/homelabia#291).
@@ -164,7 +177,7 @@ jobs:
               -H "X-Api-Key: ${DT_APIKEY}" \
               -H "Content-Type: application/json" \
               -d @- \
-              "https://${DT_HOST}/api/v1/bom" > dtrack-upload.json
+              "${DT_API_URL:-https://${DT_HOST}}/api/v1/bom" > dtrack-upload.json
 
           # The upload response names the project. Use it rather than a project
           # lookup, which can miss while Dependency Track is still processing the BOM.
