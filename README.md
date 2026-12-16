@@ -209,6 +209,22 @@ The project is named after the repository and its version is the branch name, wi
 
 A project with no `exposure:` tag is treated as public. Dependency Track applies tags when the project is created, so a tag added to an existing project may not appear until the audit (`dt-audit`) finds it and it is set by hand or by the sbom-scanner tag sync.
 
+## Public repositories (public-self-hosted runners)
+
+Public repositories can't use the `self-hosted` runners. They run on `public-self-hosted`, which is
+isolated from the homelab network apart from the registry, Dependency Track's API server and the
+macro SSH port (pgmac-net/homelabia#629). Those runners can't reach `https://<DT_HOST>` (the
+ingress), so a public caller passes both inputs:
+
+```yaml
+    with:
+      runs-on: public-self-hosted
+      dt-api-url: http://dependency-track-api-server.ci.svc.cluster.local:8080
+```
+
+`DT_HOST` is still needed: it makes the project link in the job summary. pg-actions' own push and
+pull-request runs use the public runners and the in-cluster API without inputs.
+
 # image-sbom
 
 A reusable workflow that builds a CycloneDX SBoM of a **container image, by digest**, with trivy and uploads it to Dependency Track as an image project (pgmac-net/pg-actions#202). It does not replace `sbom.yml`, which scans a directory.
@@ -253,6 +269,7 @@ jobs:
 | `digest` | required | `sha256:<64 hex>`, the `digest` output of `docker/build-push-action` |
 | `tag` | empty | Used in the Dependency Track version |
 | `runs-on` | `self-hosted` | Must reach the registry and Dependency Track |
+| `dt-api-url` | `https://<DT_HOST>` | Dependency Track API base URL for the upload; public repos pass the in-cluster API server |
 | `insecure-registry` | `false` | trivy `--insecure` for a registry with an untrusted certificate |
 | `sbom-retention-days` | `7` | Artefact retention |
 
